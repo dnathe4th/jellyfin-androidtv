@@ -1,5 +1,6 @@
 package org.jellyfin.androidtv.ui.shared.toolbar
 
+import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,23 +9,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.auth.repository.SessionRepository
 import org.jellyfin.androidtv.auth.repository.UserRepository
-import org.jellyfin.androidtv.ui.NowPlayingComposable
+import org.jellyfin.androidtv.data.repository.ItemRepository
 import org.jellyfin.androidtv.ui.base.Icon
 import org.jellyfin.androidtv.ui.base.JellyfinTheme
 import org.jellyfin.androidtv.ui.base.ProfilePicture
@@ -38,12 +44,19 @@ import org.jellyfin.androidtv.ui.navigation.ActivityDestinations
 import org.jellyfin.androidtv.ui.navigation.Destinations
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
 import org.jellyfin.androidtv.ui.playback.MediaManager
+import org.jellyfin.androidtv.ui.playback.PlaybackLauncher
 import org.jellyfin.androidtv.ui.settings.compat.SettingsViewModel
 import org.jellyfin.androidtv.util.apiclient.getUrl
 import org.jellyfin.androidtv.util.apiclient.primaryImage
 import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.exception.ApiClientException
+import org.jellyfin.sdk.api.client.extensions.itemsApi
+import org.jellyfin.sdk.api.client.extensions.libraryApi
+import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ItemSortBy
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinActivityViewModel
+import timber.log.Timber
 
 enum class MainToolbarActiveButton {
 	User,
@@ -63,9 +76,11 @@ fun MainToolbar(
 	// Prevent user image to disappear when signing out by skipping null values
 	val currentUser by remember { userRepository.currentUser.filterNotNull() }.collectAsState(null)
 	val userImage = remember(currentUser) { currentUser?.primaryImage?.getUrl(api) }
+	val isAdmin = currentUser?.policy?.isAdministrator == true
 
 	MainToolbar(
 		userImage = userImage,
+		isAdmin = isAdmin,
 		activeButton = activeButton,
 	)
 }
@@ -73,14 +88,19 @@ fun MainToolbar(
 @Composable
 private fun MainToolbar(
 	userImage: String? = null,
+	isAdmin: Boolean = false,
 	activeButton: MainToolbarActiveButton,
 ) {
 	val focusRequester = remember { FocusRequester() }
 	val navigationRepository = koinInject<NavigationRepository>()
 	val mediaManager = koinInject<MediaManager>()
 	val sessionRepository = koinInject<SessionRepository>()
+	val playbackLauncher = koinInject<PlaybackLauncher>()
+	val api = koinInject<ApiClient>()
 	val settingsViewModel = koinActivityViewModel<SettingsViewModel>()
 	val activity = LocalActivity.current
+	val context = LocalContext.current
+	val coroutineScope = rememberCoroutineScope()
 	val activeButtonColors = ButtonDefaults.colors(
 		containerColor = JellyfinTheme.colorScheme.buttonActive,
 		contentColor = JellyfinTheme.colorScheme.onButtonActive,
@@ -118,10 +138,6 @@ private fun MainToolbar(
 							.clip(IconButtonDefaults.Shape)
 					)
 				}
-
-				NowPlayingComposable(
-					onFocusableChange = {},
-				)
 			}
 		},
 		center = {
@@ -151,18 +167,73 @@ private fun MainToolbar(
 						colors = if (activeButton == MainToolbarActiveButton.Search) activeButtonColors else ButtonDefaults.colors(),
 						content = { Text(stringResource(R.string.lbl_search)) }
 					)
+					IconButton(
+						onClick = {
+							coroutineScope.launch {
+								try {
+									val response = withContext(Dispatchers.IO) {
+										api.itemsApi.getItems(
+											includeItemTypes = setOf(BaseItemKind.MOVIE, BaseItemKind.EPISODE),
+											recursive = true,
+											isMissing = false,
+											sortBy = setOf(ItemSortBy.RANDOM),
+											limit = 10,
+											fields = ItemRepository.itemFields,
+										).content
+									}
+									val items = response.items
+									if (items.isNotEmpty()) {
+										playbackLauncher.launch(context, items, shuffle = true)
+									} else {
+										Toast.makeText(context, R.string.msg_no_playable_items, Toast.LENGTH_SHORT).show()
+									}
+								} catch (err: ApiClientException) {
+									Timber.e(err, "Unable to fetch random items for Surprise Me")
+									Toast.makeText(context, R.string.msg_no_playable_items, Toast.LENGTH_SHORT).show()
+								}
+							}
+						},
+					) {
+						Icon(
+							imageVector = ImageVector.vectorResource(R.drawable.ic_shuffle),
+							contentDescription = "Surprise Me",
+						)
+					}
 				}
 			}
 		},
 		end = {
 			ToolbarButtons {
-				IconButton(
-					onClick = { settingsViewModel.show() },
-				) {
-					Icon(
-						imageVector = ImageVector.vectorResource(R.drawable.ic_settings),
-						contentDescription = stringResource(R.string.lbl_settings),
-					)
+				if (isAdmin) {
+					IconButton(
+						onClick = {
+							coroutineScope.launch {
+								try {
+									withContext(Dispatchers.IO) {
+										api.libraryApi.refreshLibrary()
+									}
+									Toast.makeText(context, "Library scan started", Toast.LENGTH_SHORT).show()
+								} catch (err: ApiClientException) {
+									Timber.e(err, "Unable to trigger library scan")
+									Toast.makeText(context, "Library scan failed", Toast.LENGTH_SHORT).show()
+								}
+							}
+						},
+					) {
+						Icon(
+							imageVector = ImageVector.vectorResource(R.drawable.ic_loop),
+							contentDescription = "Scan Library",
+						)
+					}
+
+					IconButton(
+						onClick = { settingsViewModel.show() },
+					) {
+						Icon(
+							imageVector = ImageVector.vectorResource(R.drawable.ic_settings),
+							contentDescription = stringResource(R.string.lbl_settings),
+						)
+					}
 				}
 
 				ToolbarClock()

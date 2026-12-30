@@ -31,6 +31,7 @@ import org.jellyfin.androidtv.util.sdk.forUser
 import org.jellyfin.sdk.Jellyfin
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.exception.ApiClientException
+import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import org.jellyfin.sdk.api.client.exception.TimeoutException
 import org.jellyfin.sdk.api.client.extensions.authenticateUserByName
 import org.jellyfin.sdk.api.client.extensions.authenticateWithQuickConnect
@@ -70,15 +71,40 @@ class AuthenticationRepositoryImpl(
 	private fun authenticateAutomatic(server: Server, user: User): Flow<LoginState> {
 		Timber.i("Authenticating user ${user.id}")
 
-		// Automatic logic is disabled when the always authenticate preference is enabled
-		if (authenticationPreferences[AuthenticationPreferences.alwaysAuthenticate]) return flowOf(RequireSignInState)
+		// When always authenticate is enabled, still allow passwordless accounts to sign in directly
+		if (authenticationPreferences[AuthenticationPreferences.alwaysAuthenticate]) {
+			return authenticateEmptyPassword(server, user)
+		}
 
 		val authStoreUser = authenticationStore.getUser(server.id, user.id)
-		// Try login with access token
+		// Try login with access token, otherwise try empty password before prompting
 		return if (authStoreUser?.accessToken != null) authenticateToken(server, user.withToken(authStoreUser.accessToken))
-		// Require login
-		else flowOf(RequireSignInState)
+		else authenticateEmptyPassword(server, user)
 	}
+
+	private fun authenticateEmptyPassword(server: Server, user: User) = flow {
+		emit(AuthenticatingState)
+
+		val api = jellyfin.createApi(server.address, deviceInfo = defaultDeviceInfo.forUser(user.name))
+		val result = try {
+			val response = api.userApi.authenticateUserByName(user.name, "")
+			response.content
+		} catch (err: TimeoutException) {
+			Timber.e(err, "Failed to connect to server trying passwordless sign in for ${user.name}")
+			emit(ServerUnavailableState)
+			return@flow
+		} catch (err: InvalidStatusException) {
+			Timber.d("User ${user.name} requires credentials (HTTP ${err.status})")
+			emit(RequireSignInState)
+			return@flow
+		} catch (err: ApiClientException) {
+			Timber.e(err, "Unable to sign in as ${user.name}")
+			emit(ApiClientErrorLoginState(err))
+			return@flow
+		}
+
+		emitAll(authenticateAuthenticationResult(server, result))
+	}.flowOn(Dispatchers.IO)
 
 	private fun authenticateCredential(server: Server, username: String, password: String) = flow {
 		val api = jellyfin.createApi(server.address, deviceInfo = defaultDeviceInfo.forUser(username))

@@ -5,15 +5,17 @@ import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -45,11 +47,12 @@ fun SplashScreen() {
 		contentAlignment = Alignment.Center,
 	) {
 		Image(
-			painter = painterResource(R.drawable.app_logo),
+			painter = painterResource(R.drawable.cachaca_banner_art),
 			contentDescription = stringResource(R.string.app_name),
 			modifier = Modifier
-				.width(400.dp)
-				.fillMaxHeight(),
+				.width(420.dp)
+				.aspectRatio(16f / 9f)
+				.clip(RoundedCornerShape(20.dp)),
 		)
 	}
 }

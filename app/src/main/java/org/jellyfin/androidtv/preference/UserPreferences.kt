@@ -54,7 +54,7 @@ class UserPreferences(context: Context) : SharedPreferenceStore(
 		/**
 		 * Maximum bitrate in megabit for playback.
 		 */
-		var maxBitrate = stringPreference("pref_max_bitrate", "100")
+		var maxBitrate = stringPreference("pref_max_bitrate", "120")
 
 		/**
 		 * Auto-play next item
@@ -75,17 +75,17 @@ class UserPreferences(context: Context) : SharedPreferenceStore(
 		/**
 		 * Duration in seconds to subtract from resume time
 		 */
-		var resumeSubtractDuration = stringPreference("pref_resume_preroll", "0")
+		var resumeSubtractDuration = stringPreference("pref_resume_preroll", "5")
 
 		/**
 		 * Enable cinema mode
 		 */
-		var cinemaModeEnabled = booleanPreference("pref_enable_cinema_mode", true)
+		var cinemaModeEnabled = booleanPreference("pref_enable_cinema_mode", false)
 
 		/**
 		 * Enable still watching
 		 */
-		var stillWatchingBehavior = enumPreference("enable_still_watching", StillWatchingBehavior.DISABLED)
+		var stillWatchingBehavior = enumPreference("enable_still_watching", StillWatchingBehavior.DEFAULT)
 
 		/* Playback - Video */
 		/**
@@ -230,7 +230,7 @@ class UserPreferences(context: Context) : SharedPreferenceStore(
 		/**
 		 * Subtitles bold text
 		 */
-		var subtitlesTextWeight = intPreference("subtitles_text_weight", 400)
+		var subtitlesTextWeight = intPreference("subtitles_text_weight", 700)
 
 		/**
 		 * Subtitles foreground color
@@ -245,7 +245,7 @@ class UserPreferences(context: Context) : SharedPreferenceStore(
 		/**
 		 * Subtitles font size
 		 */
-		var subtitlesTextSize = floatPreference("subtitles_text_size", 24f)
+		var subtitlesTextSize = floatPreference("subtitles_text_size", 28f)
 
 		/**
 		 * Subtitles offset

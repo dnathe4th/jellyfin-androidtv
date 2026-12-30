@@ -82,6 +82,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 	private var currentItem: BaseRowItem? = null
 	private var currentRow: ListRow? = null
 	private var justLoaded = true
+	private val trackedRowAdapters = mutableListOf<ItemRowAdapter>()
 
 	// Special rows
 	private val notificationsRow by lazy { NotificationsHomeFragmentRow(lifecycleScope, notificationsRepository) }
@@ -106,43 +107,31 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 			// Check for coroutine cancellation
 			if (!isActive) return@launch
 
-			// Actually add the sections
+			// Actually add the sections (trimmed for dedicated video theater)
 			for (section in homesections) when (section) {
 				HomeSectionType.LATEST_MEDIA -> rows.add(helper.loadRecentlyAdded(userViewsRepository.views.first()))
 				HomeSectionType.LIBRARY_TILES_SMALL -> rows.add(HomeFragmentViewsRow(small = false))
 				HomeSectionType.LIBRARY_BUTTONS -> rows.add(HomeFragmentViewsRow(small = true))
 				HomeSectionType.RESUME -> rows.add(helper.loadResumeVideo())
-				HomeSectionType.RESUME_AUDIO -> rows.add(helper.loadResumeAudio())
-				HomeSectionType.RESUME_BOOK -> Unit // Books are not (yet) supported
-				HomeSectionType.ACTIVE_RECORDINGS -> rows.add(helper.loadLatestLiveTvRecordings())
 				HomeSectionType.NEXT_UP -> rows.add(helper.loadNextUp())
-				HomeSectionType.LIVE_TV -> if (currentUser.policy?.enableLiveTvAccess == true) {
-					rows.add(HomeFragmentLiveTVRow(requireActivity(), userRepository))
-					rows.add(helper.loadOnNow())
-				}
-
-				HomeSectionType.NONE -> Unit
+				else -> Unit
 			}
 
 			// Add sections to layout
 			withContext(Dispatchers.Main) {
 				val cardPresenter = CardPresenter()
-
-				// Add rows in order
-				notificationsRow.addToRowsAdapter(requireContext(), cardPresenter, adapter as MutableObjectAdapter<Row>)
-				nowPlaying.addToRowsAdapter(requireContext(), cardPresenter, adapter as MutableObjectAdapter<Row>)
-				for (row in rows) row.addToRowsAdapter(requireContext(), cardPresenter, adapter as MutableObjectAdapter<Row>)
-
-				// Wire up Live TV sibling rows so the On Now row removes the buttons row when empty
 				@Suppress("UNCHECKED_CAST")
 				val rowsAdapter = adapter as MutableObjectAdapter<Row>
+
+				// Add rows in order (omit unused audio Now Playing row)
+				notificationsRow.addToRowsAdapter(requireContext(), cardPresenter, rowsAdapter)
+				for (row in rows) row.addToRowsAdapter(requireContext(), cardPresenter, rowsAdapter)
+
+				// Track all ItemRowAdapters so even temporarily empty rows (e.g. Continue Watching) refresh on return
+				trackedRowAdapters.clear()
 				for (i in 0 until rowsAdapter.size()) {
-					val listRow = rowsAdapter.get(i) as? ListRow ?: continue
-					val itemAdapter = listRow.adapter as? ItemRowAdapter ?: continue
-					if (itemAdapter.queryType == QueryType.LiveTvProgram && i > 0) {
-						val previousRow = rowsAdapter.get(i - 1)
-						if (previousRow != null) itemAdapter.setSiblingRow(previousRow)
-					}
+					val itemAdapter = (rowsAdapter.get(i) as? ListRow)?.adapter as? ItemRowAdapter
+					if (itemAdapter != null) trackedRowAdapters.add(itemAdapter)
 				}
 			}
 		}
@@ -199,31 +188,30 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 		if (!justLoaded) {
 			//Re-retrieve anything that needs it but delay slightly so we don't take away gui landing
 			refreshCurrentItem()
-			refreshRows()
+			refreshRows(force = true)
 		} else {
 			justLoaded = false
 		}
-
-		// Update audio queue
-		Timber.i("Updating audio queue in HomeFragment (onResume)")
-		nowPlaying.update(requireContext(), adapter as MutableObjectAdapter<Row>)
 	}
 
-	override fun onQueueStatusChanged(hasQueue: Boolean) {
-		if (activity == null || requireActivity().isFinishing) return
-
-		Timber.i("Updating audio queue in HomeFragment (onQueueStatusChanged)")
-		nowPlaying.update(requireContext(), adapter as MutableObjectAdapter<Row>)
-	}
+	override fun onQueueStatusChanged(hasQueue: Boolean) = Unit
 
 	private fun refreshRows(force: Boolean = false, delayed: Boolean = true) {
 		lifecycleScope.launch(Dispatchers.IO) {
 			if (delayed) delay(1.5.seconds)
 
-			repeat(adapter.size()) { i ->
-				val rowAdapter = (adapter[i] as? ListRow)?.adapter as? ItemRowAdapter
-				if (force) rowAdapter?.Retrieve()
-				else rowAdapter?.ReRetrieveIfNeeded()
+			val adaptersToRefresh = trackedRowAdapters.toList()
+			if (adaptersToRefresh.isNotEmpty()) {
+				for (rowAdapter in adaptersToRefresh) {
+					if (force) rowAdapter.Retrieve()
+					else rowAdapter.ReRetrieveIfNeeded()
+				}
+			} else {
+				repeat(adapter.size()) { i ->
+					val rowAdapter = (adapter[i] as? ListRow)?.adapter as? ItemRowAdapter
+					if (force) rowAdapter?.Retrieve()
+					else rowAdapter?.ReRetrieveIfNeeded()
+				}
 			}
 		}
 	}

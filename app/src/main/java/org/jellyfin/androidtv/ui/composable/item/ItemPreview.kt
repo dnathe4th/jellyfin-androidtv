@@ -51,7 +51,7 @@ private fun ItemPreviewMetadata(
 			ProvideTextStyle(
 				value = JellyfinTheme.typography.default.copy(
 					color = Tokens.Color.colorGrey100,
-					fontSize = 12.sp,
+					fontSize = 13.sp,
 				),
 				content = content,
 			)

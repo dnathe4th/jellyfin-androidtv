@@ -37,22 +37,28 @@ class FocusPersistManager {
 	fun requestInitialFocus(requester: FocusRequester) {
 		if (!initialFocusAllowed || restoredFocusKey != null || initialFocusRequester !== requester) return
 
-		if (requester.requestFocus()) initialFocusAllowed = false
+		if (runCatching { requester.requestFocus() }.getOrDefault(false)) initialFocusAllowed = false
 	}
 
 	fun save(): String? = lastFocusedKey
 
 	fun requestRestoredFocus(key: String, requester: FocusRequester) {
 		if (restoredFocusKey != key || requesters[key] !== requester) return
-		if (requester.requestFocus() && restoredFocusKey == key) restoredFocusKey = null
+		if (runCatching { requester.requestFocus() }.getOrDefault(false) && restoredFocusKey == key) restoredFocusKey = null
 	}
 
 	fun restore(key: String?) {
 		restoredFocusKey = key
 		if (key == null) return
 
-		initialFocusAllowed = false
-		requesters[key]?.let { requestRestoredFocus(key, it) }
+		val requester = requesters[key]
+		if (requester != null) {
+			initialFocusAllowed = false
+			requestRestoredFocus(key, requester)
+		} else {
+			restoredFocusKey = null
+			initialFocusAllowed = true
+		}
 	}
 }
 

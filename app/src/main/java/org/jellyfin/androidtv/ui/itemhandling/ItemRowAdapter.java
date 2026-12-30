@@ -449,6 +449,13 @@ public class ItemRowAdapter extends MutableObjectAdapter<Object> {
         }
     }
 
+    protected void restoreRowIfNeeded() {
+        if (mParent != null && mRow != null && mParent.indexOf(mRow) == -1) {
+            int targetIndex = Math.min(1, mParent.size());
+            mParent.add(targetIndex, mRow);
+        }
+    }
+
     protected void removeRow() {
         if (mParent == null) {
             // just clear us

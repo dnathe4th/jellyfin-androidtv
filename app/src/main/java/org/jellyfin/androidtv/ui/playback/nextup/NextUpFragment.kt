@@ -124,7 +124,7 @@ fun NextUpScreen(
 	}
 
 	LaunchedEffect(focusRequester) {
-		focusRequester.requestFocus()
+		runCatching { focusRequester.requestFocus() }
 	}
 }
 

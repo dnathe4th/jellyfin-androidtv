@@ -90,6 +90,7 @@ fun ItemRowAdapter.retrieveResumeItems(api: ApiClient, query: GetResumeItemsRequ
 			)
 
 			if (response.items.isEmpty()) removeRow()
+			else restoreRowIfNeeded()
 		}.fold(
 			onSuccess = { notifyRetrieveFinished() },
 			onFailure = { error -> notifyRetrieveFinished(error as? Exception) }
@@ -135,6 +136,7 @@ fun ItemRowAdapter.retrieveNextUpItems(api: ApiClient, query: GetNextUpRequest) 
 				)
 
 				if (items.isEmpty()) removeRow()
+				else restoreRowIfNeeded()
 			} else {
 				setItems(
 					items = response.items,
@@ -148,6 +150,7 @@ fun ItemRowAdapter.retrieveNextUpItems(api: ApiClient, query: GetNextUpRequest) 
 				)
 
 				if (response.items.isEmpty()) removeRow()
+				else restoreRowIfNeeded()
 			}
 		}.fold(
 			onSuccess = { notifyRetrieveFinished() },
@@ -234,8 +237,19 @@ fun ItemRowAdapter.retrieveUserViews(api: ApiClient, userViewsRepository: UserVi
 				api.userViewsApi.getUserViews().content
 			}
 
-			val filteredItems = response.items
-				.filter { userViewsRepository.isSupported(it.collectionType) }
+			val filteredItems = withContext(Dispatchers.IO) {
+				response.items
+					.filter { userViewsRepository.isSupported(it.collectionType) }
+					.filter { view ->
+						runCatching {
+							api.itemsApi.getItems(
+								parentId = view.id,
+								recursive = true,
+								limit = 0,
+							).content.totalRecordCount > 0
+						}.getOrDefault(true)
+					}
+			}
 
 			setItems(
 				items = filteredItems,

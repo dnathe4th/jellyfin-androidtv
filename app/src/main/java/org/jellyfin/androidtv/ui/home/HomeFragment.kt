@@ -44,7 +44,7 @@ class HomeFragment : Fragment() {
 		savedInstanceState: Bundle?
 	) = content {
 		val rowsFocusRequester = remember { FocusRequester() }
-		LaunchedEffect(rowsFocusRequester) { rowsFocusRequester.requestFocus() }
+		LaunchedEffect(rowsFocusRequester) { runCatching { rowsFocusRequester.requestFocus() } }
 
 		Column {
 			MainToolbar(MainToolbarActiveButton.Home)

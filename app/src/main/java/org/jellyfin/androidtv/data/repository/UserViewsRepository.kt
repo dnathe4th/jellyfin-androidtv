@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.jellyfin.sdk.api.client.extensions.userViewsApi
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.CollectionType
@@ -24,6 +25,16 @@ class UserViewsRepositoryImpl(
 		val views by api.userViewsApi.getUserViews()
 		val filteredViews = views.items
 			.filter { isSupported(it.collectionType) }
+			.filter { view ->
+				runCatching {
+					val count by api.itemsApi.getItems(
+						parentId = view.id,
+						recursive = true,
+						limit = 0,
+					)
+					count.totalRecordCount > 0
+				}.getOrDefault(true)
+			}
 		emit(filteredViews)
 	}.flowOn(Dispatchers.IO)
 

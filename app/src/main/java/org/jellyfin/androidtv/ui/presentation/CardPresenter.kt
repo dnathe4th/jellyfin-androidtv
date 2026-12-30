@@ -390,10 +390,9 @@ private fun CardViewHolderContent(
 				{
 					Text(
 						text = text,
-						maxLines = 1,
+						maxLines = 2,
 						overflow = TextOverflow.Ellipsis,
 						textAlign = TextAlign.Center,
-						modifier = Modifier.then(focusModifier),
 					)
 				}
 			},
@@ -404,7 +403,6 @@ private fun CardViewHolderContent(
 						maxLines = 1,
 						overflow = TextOverflow.Ellipsis,
 						textAlign = TextAlign.Center,
-						modifier = Modifier.then(focusModifier),
 					)
 				}
 			},
